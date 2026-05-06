@@ -94,6 +94,13 @@ async function initDb() {
     );
   `);
 
+  await db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_reviews_booking_id ON reviews(booking_id);
+    CREATE INDEX IF NOT EXISTS idx_bookings_worker_id ON bookings(worker_id);
+    CREATE INDEX IF NOT EXISTS idx_bookings_user_id ON bookings(user_id);
+    CREATE INDEX IF NOT EXISTS idx_workers_user_id ON workers(user_id);
+  `);
+
   await migrateUsersTable(db);
 
   const existing = await db.get('SELECT COUNT(*) AS count FROM users');

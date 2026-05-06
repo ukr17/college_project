@@ -9,8 +9,23 @@ const { initDb } = require('./db');
 const app = express();
 const PORT = process.env.PORT || 5000;
 const JWT_SECRET = process.env.JWT_SECRET || 'quickmaid-dev-secret-change-me';
+const allowedOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
+  : ['http://localhost:5173'];
 
-app.use(cors());
+if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
+  console.error('JWT_SECRET must be set in production');
+  process.exit(1);
+}
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+      callback(new Error('CORS origin not allowed'));
+    }
+  })
+);
 app.use(express.json());
 
 let db;
@@ -103,16 +118,32 @@ const serviceSchema = z.object({
   active: z.coerce.boolean().optional()
 });
 
+const timeMatcher = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
 const bookingSchema = z.object({
   service_id: z.coerce.number().int().positive('Choose a valid service.'),
   booking_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a valid date.'),
-  booking_time: z.string().regex(/^\d{2}:\d{2}$/, 'Choose a valid time.'),
+  booking_time: z.string().regex(timeMatcher, 'Choose a valid time.').refine((value) => {
+    const [hour, minute] = value.split(':').map(Number);
+    const minutes = hour * 60 + minute;
+    return minutes >= 360 && minutes <= 1320;
+  }, 'Booking time must be between 06:00 and 22:00.'),
   duration: z.coerce.number().int().min(1).max(6),
   address: z.string().trim().min(10, 'Address must be at least 10 characters.')
 });
 
 const assignSchema = z.object({
   worker_id: z.coerce.number().int().positive('Choose a valid worker.')
+});
+
+const availabilitySchema = z.object({
+  available: z.boolean()
+});
+
+const reviewSchema = z.object({
+  booking_id: z.coerce.number().int().positive('Choose a valid booking.'),
+  rating: z.coerce.number().int().min(1).max(5),
+  comment: z.string().trim().max(500, 'Comment must be 500 characters or less.').optional().default('')
 });
 
 const statusSchema = z.object({
@@ -383,6 +414,63 @@ app.put('/api/bookings/:id/assign', authenticate, requireRole('admin'), validate
   );
   const updatedBooking = await db.get(`${bookingSelect()} WHERE b.id = ?`, req.params.id);
   res.json(updatedBooking);
+}));
+
+app.get('/api/workers/schedule', authenticate, requireRole('worker'), asyncRoute(async (req, res) => {
+  const workerBookings = await db.all(
+    `${bookingSelect()} WHERE b.worker_id = ? ORDER BY b.booking_date, b.booking_time`,
+    req.user.worker_id
+  );
+  const worker = await db.get('SELECT available FROM workers WHERE id = ?', req.user.worker_id);
+  res.json({ bookings: workerBookings, available: Boolean(worker?.available) });
+}));
+
+app.put('/api/workers/availability', authenticate, requireRole('worker'), validate(availabilitySchema), asyncRoute(async (req, res) => {
+  const { available } = req.body;
+  await db.run('UPDATE workers SET available = ? WHERE id = ?', available ? 1 : 0, req.user.worker_id);
+  res.json({ available });
+}));
+
+app.get('/api/reviews', authenticate, asyncRoute(async (req, res) => {
+  const baseQuery = `
+    SELECT r.*, b.booking_date, b.booking_time, s.name AS service_name, u.name AS customer_name
+    FROM reviews r
+    JOIN bookings b ON b.id = r.booking_id
+    JOIN services s ON s.id = b.service_id
+    JOIN users u ON u.id = r.user_id
+  `;
+  let query = baseQuery;
+  const params = [];
+  if (req.user.role === 'user') {
+    query += ' WHERE r.user_id = ?';
+    params.push(req.user.id);
+  } else if (req.user.role === 'worker') {
+    query += ' WHERE r.worker_id = ?';
+    params.push(req.user.worker_id);
+  }
+  query += ' ORDER BY r.created_at DESC';
+  const reviews = await db.all(query, params);
+  res.json(reviews);
+}));
+
+app.post('/api/reviews', authenticate, requireRole('user'), validate(reviewSchema), asyncRoute(async (req, res) => {
+  const { booking_id, rating, comment } = req.body;
+  const booking = await db.get('SELECT * FROM bookings WHERE id = ? AND user_id = ?', booking_id, req.user.id);
+  if (!booking) return res.status(404).json({ message: 'Booking not found.' });
+  if (booking.status !== 'Completed') return res.status(400).json({ message: 'You can only review completed bookings.' });
+  const existing = await db.get('SELECT id FROM reviews WHERE booking_id = ?', booking_id);
+  if (existing) return res.status(409).json({ message: 'A review for this booking already exists.' });
+
+  const result = await db.run(
+    'INSERT INTO reviews (booking_id, user_id, worker_id, rating, comment) VALUES (?, ?, ?, ?, ?)',
+    booking_id,
+    req.user.id,
+    booking.worker_id,
+    rating,
+    comment || ''
+  );
+  const review = await db.get('SELECT * FROM reviews WHERE id = ?', result.lastID);
+  res.status(201).json(review);
 }));
 
 app.put('/api/bookings/:id/status', authenticate, validate(statusSchema), asyncRoute(async (req, res) => {

@@ -36,10 +36,14 @@ import {
 import { api } from './api/client';
 import { useAuth } from './context/AuthContext';
 import { ProtectedRoute } from './routes/ProtectedRoute';
+import { ServiceCard } from './components/ServiceCard';
+import { DashboardShell } from './components/DashboardShell';
+import { EmptyState } from './components/EmptyState';
+import { StatusPill } from './components/StatusPill';
+import { ReviewForm } from './components/ReviewForm';
+import { WorkerSchedule } from './components/WorkerSchedule';
 import heroImage from './assets/quickmaid-hero.png';
 import servicesImage from './assets/quickmaid-services.png';
-
-const iconMap = { Sparkles, Bath, CookingPot, Shirt, Home };
 
 const routeLabels = [
   ['/', 'Home'],
@@ -286,22 +290,6 @@ function Services({ services }) {
   );
 }
 
-function ServiceCard({ service, onBook }) {
-  const Icon = iconMap[service.icon] || Sparkles;
-  return (
-    <article className="serviceCard">
-      <div className="serviceIcon"><Icon size={25} /></div>
-      <h3>{service.name}</h3>
-      <p>{service.description}</p>
-      <div className="cardMeta">
-        <span>{formatMoney(service.price_per_hour)}/hr</span>
-        <span>{service.duration_suggestion} hr suggested</span>
-      </div>
-      <button className="textBtn" onClick={onBook}>Book this service <ChevronRight size={16} /></button>
-    </article>
-  );
-}
-
 function Booking() {
   const [services, setServices] = useState([]);
   const [form, setForm] = useState({
@@ -473,16 +461,43 @@ function AuthPage() {
 
 function UserDashboard() {
   const [bookings, setBookings] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [selectedBooking, setSelectedBooking] = useState(null);
+  const [reviewError, setReviewError] = useState('');
+  const [reviewLoading, setReviewLoading] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const { user } = useAuth();
 
   useEffect(() => {
-    api('/bookings')
-      .then(setBookings)
+    setLoading(true);
+    Promise.all([api('/bookings'), api('/reviews')])
+      .then(([bookingData, reviewData]) => {
+        setBookings(bookingData);
+        setReviews(reviewData);
+      })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
+
+  function hasReviewed(bookingId) {
+    return reviews.some((review) => review.booking_id === bookingId);
+  }
+
+  async function submitReview(payload) {
+    setReviewLoading(true);
+    setReviewError('');
+    try {
+      await api('/reviews', { method: 'POST', body: JSON.stringify(payload) });
+      const reviewData = await api('/reviews');
+      setReviews(reviewData);
+      setSelectedBooking(null);
+    } catch (err) {
+      setReviewError(err.message);
+    } finally {
+      setReviewLoading(false);
+    }
+  }
 
   return (
     <DashboardShell title={`Hi, ${user.name}`} subtitle="Track your service bookings and payment status.">
@@ -491,7 +506,76 @@ function UserDashboard() {
       {!loading && !error && (
         <>
           <KpiGrid bookings={bookings} />
-          {bookings.length ? <BookingTable bookings={bookings} /> : <EmptyState text="No bookings yet." />}
+          {bookings.length ? (
+            <div className="tableWrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Service</th>
+                    <th>Date</th>
+                    <th>Worker</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Review</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bookings.map((booking) => (
+                    <tr key={booking.id}>
+                      <td>{booking.service_name}</td>
+                      <td>{booking.booking_date} at {booking.booking_time}</td>
+                      <td>{booking.worker_name || 'Waiting'}</td>
+                      <td>{formatMoney(booking.total_amount)}</td>
+                      <td><StatusPill status={booking.status} /></td>
+                      <td>
+                        {booking.status === 'Completed' ? (
+                          hasReviewed(booking.id) ? (
+                            <span className="smallLabel">Reviewed</span>
+                          ) : (
+                            <button className="smallBtn" type="button" onClick={() => setSelectedBooking(booking)}>
+                              Leave review
+                            </button>
+                          )
+                        ) : (
+                          <span className="smallLabel">N/A</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <EmptyState text="No bookings yet." />
+          )}
+          {reviews.length > 0 && (
+            <section className="panel">
+              <h3>Your recent reviews</h3>
+              <div className="reviewSummary">
+                {reviews.map((review) => (
+                  <article key={review.id} className="reviewCard">
+                    <div>
+                      <strong>{review.service_name}</strong>
+                      <p>{new Date(review.created_at).toLocaleDateString()}</p>
+                    </div>
+                    <div>
+                      <span className="statusPill reviewed">{review.rating} stars</span>
+                    </div>
+                    {review.comment && <p>{review.comment}</p>}
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+          {selectedBooking && (
+            <ReviewForm
+              booking={selectedBooking}
+              onClose={() => setSelectedBooking(null)}
+              onSubmit={submitReview}
+              submitting={reviewLoading}
+              error={reviewError}
+            />
+          )}
         </>
       )}
     </DashboardShell>
@@ -499,15 +583,23 @@ function UserDashboard() {
 }
 
 function WorkerDashboard() {
-  const [jobs, setJobs] = useState([]);
+  const [schedule, setSchedule] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [available, setAvailable] = useState(true);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [toggleLoading, setToggleLoading] = useState(false);
 
-  async function loadJobs() {
+  async function loadWorkerData() {
     setError('');
     try {
-      const data = await api('/bookings');
-      setJobs(data);
+      const [scheduleData, reviewData] = await Promise.all([
+        api('/workers/schedule'),
+        api('/reviews')
+      ]);
+      setSchedule(scheduleData.bookings);
+      setAvailable(scheduleData.available);
+      setReviews(reviewData);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -516,44 +608,93 @@ function WorkerDashboard() {
   }
 
   useEffect(() => {
-    loadJobs();
+    loadWorkerData();
   }, []);
+
+  async function toggleAvailability(nextAvailable) {
+    setToggleLoading(true);
+    setError('');
+    try {
+      const data = await api('/workers/availability', {
+        method: 'PUT',
+        body: JSON.stringify({ available: nextAvailable })
+      });
+      setAvailable(data.available);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setToggleLoading(false);
+    }
+  }
 
   async function completeJob(id) {
     if (!window.confirm('Mark this job as completed?')) return;
     await api(`/bookings/${id}/status`, { method: 'PUT', body: JSON.stringify({ status: 'Completed' }) });
-    loadJobs();
+    loadWorkerData();
   }
 
   return (
-    <DashboardShell title="Worker Dashboard" subtitle="View assigned jobs and mark completed after service.">
-      {loading && <EmptyState text="Loading jobs..." />}
+    <DashboardShell title="Worker Dashboard" subtitle="View assigned jobs, schedule, and feedback.">
+      {loading && <EmptyState text="Loading schedule..." />}
       {error && <p className="errorText">{error}</p>}
       {!loading && !error && (
         <>
-          <KpiGrid bookings={jobs} />
-          {jobs.length ? (
-            <div className="tableWrap">
-              <table>
-                <thead><tr><th>Job</th><th>Date</th><th>Address</th><th>Status</th><th>Action</th></tr></thead>
-                <tbody>
-                  {jobs.map((job) => (
-                    <tr key={job.id}>
-                      <td>{job.service_name}</td>
-                      <td>{job.booking_date} at {job.booking_time}</td>
-                      <td>{job.address}</td>
-                      <td><Status status={job.status} /></td>
-                      <td>
-                        <button className="smallBtn" disabled={job.status === 'Completed'} onClick={() => completeJob(job.id)}>
-                          Mark Completed
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : <EmptyState text="No assigned jobs yet." />}
+          <KpiGrid bookings={schedule} />
+          <WorkerSchedule
+            bookings={schedule}
+            available={available}
+            onToggleAvailability={toggleAvailability}
+            toggleLoading={toggleLoading}
+          />
+          <section className="panel">
+            <h3>Assigned jobs</h3>
+            {schedule.length ? (
+              <div className="tableWrap">
+                <table>
+                  <thead><tr><th>Job</th><th>Date</th><th>Location</th><th>Status</th><th>Action</th></tr></thead>
+                  <tbody>
+                    {schedule.map((job) => (
+                      <tr key={job.id}>
+                        <td>{job.service_name}</td>
+                        <td>{job.booking_date} at {job.booking_time}</td>
+                        <td>{job.address}</td>
+                        <td><StatusPill status={job.status} /></td>
+                        <td>
+                          <button className="smallBtn" disabled={job.status === 'Completed'} onClick={() => completeJob(job.id)}>
+                            Mark Completed
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <EmptyState text="No assigned jobs yet." />
+            )}
+          </section>
+          <section className="panel">
+            <h3>Recent reviews</h3>
+            {reviews.length ? (
+              <div className="reviewSummary">
+                {reviews.map((review) => (
+                  <article key={review.id} className="reviewCard">
+                    <div>
+                      <strong>{review.service_name}</strong>
+                      <p>{review.customer_name}</p>
+                      <p>{new Date(review.created_at).toLocaleDateString()}</p>
+                    </div>
+                    <div>
+                      <span className="statusPill reviewed">{review.rating} stars</span>
+                    </div>
+                    {review.comment && <p>{review.comment}</p>}
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="formMessage">You have not received reviews yet.</p>
+            )}
+          </section>
         </>
       )}
     </DashboardShell>
@@ -752,21 +893,6 @@ function AdminDashboard({ services, reloadServices }) {
   );
 }
 
-function DashboardShell({ title, subtitle, children }) {
-  return (
-    <section className="dashboard">
-      <div className="dashboardHeader">
-        <div>
-          <span>QuickMaid</span>
-          <h1>{title}</h1>
-          <p>{subtitle}</p>
-        </div>
-      </div>
-      {children}
-    </section>
-  );
-}
-
 function KpiGrid({ bookings }) {
   const total = bookings.length;
   const pending = bookings.filter((b) => b.status === 'Pending').length;
@@ -804,17 +930,13 @@ function BookingTable({ bookings }) {
               <td>{booking.booking_date} at {booking.booking_time}</td>
               <td>{booking.worker_name || 'Waiting for assignment'}</td>
               <td>{formatMoney(booking.total_amount)}</td>
-              <td><Status status={booking.status} /></td>
+              <td><StatusPill status={booking.status} /></td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
   );
-}
-
-function Status({ status }) {
-  return <span className={`statusPill ${status.toLowerCase()}`}>{status}</span>;
 }
 
 function Step({ icon: Icon, title, text }) {
@@ -834,10 +956,6 @@ function ChartCard({ title, children }) {
       {children}
     </section>
   );
-}
-
-function EmptyState({ text }) {
-  return <div className="emptyState">{text}</div>;
 }
 
 function Footer() {

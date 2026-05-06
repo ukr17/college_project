@@ -459,8 +459,90 @@ footer p {
 .serviceCard {
   display: flex;
   flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+}
+
+.reviewSummary,
+.scheduleList {
+  display: grid;
+  gap: 16px;
+}
+
+.reviewCard,
+.scheduleItem {
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid rgba(23, 33, 31, 0.08);
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.reviewCard strong {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.reviewCard p,
+.scheduleItem p {
+  margin: 4px 0;
+  color: #53605d;
+  line-height: 1.5;
+}
+
+.schedulePanel {
+  padding: 24px;
+}
+
+.scheduleHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 18px;
+}
+
+.scheduleMeta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  padding: 22px;
+  margin-bottom: 18px;
+  color: #53605d;
+}
+
+.scheduleItemMeta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+}
+
+.smallLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: #e6f6ef;
+  color: #0c7368;
+  font-weight: 800;
+}
+
+.dashboardActions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.modal.reviewModal {
+  max-width: 520px;
+}
+
+.statusPill.reviewed {
+  color: #1751b3;
+  background: #e8f0ff;
 }
 
 .serviceCard h3,
@@ -647,7 +729,7 @@ textarea:focus {
 table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 760px;
+  min-width: 100%;
 }
 
 th,
@@ -845,9 +927,9 @@ footer p {
     display: none;
     flex-direction: column;
     align-items: stretch;
-    padding: 12px;
+    padding: 16px;
     border: 1px solid rgba(23, 33, 31, 0.08);
-    border-radius: 8px;
+    border-radius: 14px;
     background: #fff;
     box-shadow: 0 18px 42px rgba(23, 33, 31, 0.12);
   }
@@ -856,8 +938,36 @@ footer p {
     display: flex;
   }
 
-  .navLinks button {
+  .navLinks button,
+  .navLinks a {
+    width: 100%;
     text-align: left;
+  }
+
+  .heroSection,
+  .imageBand,
+  .splitPage,
+  .authWrap,
+  .chartGrid,
+  .adminGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .heroSection {
+    min-height: auto;
+    padding: 28px 18px;
+  }
+
+  .heroActions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .heroActions button,
+  .primaryBtn,
+  .secondaryBtn,
+  .smallBtn {
+    width: 100%;
   }
 
   .heroStats,
@@ -872,13 +982,23 @@ footer p {
     grid-template-columns: 1fr;
   }
 
-  .heroContent h1 {
-    font-size: 2.35rem;
+  .bookingSummary {
+    flex-direction: column;
+    align-items: stretch;
   }
 
-  .heroActions {
-    align-items: stretch;
+  .serviceCard {
+    padding: 20px;
+  }
+
+  .scheduleMeta,
+  .dashboardActions {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboardHeader {
     flex-direction: column;
+    align-items: stretch;
   }
 
   footer {
@@ -890,5 +1010,163 @@ footer p {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+  }
+}
+
+@media (max-width: 560px) {
+  .navbar {
+    padding: 12px 14px;
+  }
+
+  .brand {
+    font-size: 1rem;
+  }
+
+  .navLinks {
+    top: 64px;
+    left: 10px;
+    right: 10px;
+    padding: 14px;
+  }
+
+  .navLinks button,
+  .navLinks a {
+    padding: 12px 14px;
+    font-size: 0.98rem;
+  }
+
+  .heroSection {
+    gap: 18px;
+    padding: 24px 14px 18px;
+    min-height: auto;
+  }
+
+  .heroActions {
+    gap: 10px;
+  }
+
+  .heroContent h1,
+  .pageHeader h1,
+  .dashboardHeader h1 {
+    font-size: clamp(2rem, 8vw, 3.4rem);
+  }
+
+  .heroStats {
+    gap: 10px;
+  }
+
+  .heroVisual {
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  .heroImageShell {
+    width: 100%;
+    max-width: 520px;
+  }
+
+  .heroImageShell img,
+  .imageBandMedia img,
+  .serviceCard img {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .imageBand {
+    grid-template-columns: 1fr;
+    padding: 20px 14px 28px;
+  }
+
+  .imageBandCopy {
+    padding: 0;
+  }
+
+  .serviceGrid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .serviceCard {
+    padding: 18px;
+  }
+
+  .reviewSummary,
+  .scheduleList,
+  .kpiGrid,
+  .processBand {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .schedulePanel,
+  .bookingForm,
+  .authCard,
+  .panel,
+  .demoPanel {
+    padding: 18px;
+  }
+
+  .scheduleMeta,
+  .dashboardActions,
+  .formRow {
+    grid-template-columns: 1fr;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .bookingSummary {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    text-align: left;
+  }
+
+  .scheduleHeader {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .dashboardHeader {
+    align-items: stretch;
+  }
+
+  .dashboardActions {
+    align-items: stretch;
+  }
+
+  .modal.reviewModal {
+    width: calc(100% - 28px);
+    margin: 0 auto;
+    max-width: 100%;
+  }
+
+  .heroStats span,
+  .smallLabel,
+  .label,
+  .formMessage,
+  .errorText {
+    width: 100%;
+  }
+
+  input,
+  select,
+  textarea,
+  .primaryBtn,
+  .secondaryBtn,
+  .smallBtn {
+    min-height: 46px;
+  }
+
+  .heroActions button,
+  .primaryBtn,
+  .secondaryBtn,
+  .smallBtn {
+    width: 100%;
+  }
+
+  footer {
+    padding: 20px 14px 28px;
   }
 }

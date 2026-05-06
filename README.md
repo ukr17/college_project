@@ -5,8 +5,8 @@ QuickMaid is a responsive full-stack college project for on-demand maid and home
 ## Features
 
 - Landing page, services page, booking page, login/register page
-- User dashboard to track booking status
-- Worker dashboard to view assigned jobs and mark jobs completed
+- User dashboard to track booking status and submit reviews for completed bookings
+- Worker dashboard to view assigned jobs, manage availability, and see schedule details
 - Admin dashboard with KPIs, charts, booking management and service management
 - SQLite tables: `users`, `services`, `workers`, `bookings`, `payments`, `reviews`
 - Automatic sample data on first run
@@ -53,6 +53,7 @@ npm install
 ```
 
 4. Optional: create `.env` from `.env.example` and set a strong `JWT_SECRET`.
+   - If needed, update `CORS_ORIGIN` for your frontend origin.
 
 5. Start frontend and backend together:
 
@@ -75,6 +76,10 @@ npm run dev
 - `GET /api/bookings/:id/suggestions` - admin only
 - `PUT /api/bookings/:id/assign` - admin only
 - `PUT /api/bookings/:id/status` - role-scoped
+- `GET /api/reviews` - authenticated user, worker, or admin
+- `POST /api/reviews` - user only, for completed bookings
+- `GET /api/workers/schedule` - worker only
+- `PUT /api/workers/availability` - worker only
 - `GET /api/admin/analytics` - admin only
 
 ## Deploy Online
